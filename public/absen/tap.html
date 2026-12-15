@@ -191,20 +191,21 @@
   }
   function bunyi(jenis) {
     if (!suaraAktif || !audio) return;
+    // [frekuensi Hz, mulai (detik), durasi (detik), bentuk gelombang]
     const pola = {
-      ok: [[1320, 0, 0.12]],
-      antre: [[660, 0, 0.12], [660, 0.18, 0.12]],
-      salah: [[220, 0, 0.45]],
+      ok: [[1047, 0, 0.14, 'sine'], [1568, 0.11, 0.3, 'sine']],          // ding-dong naik
+      antre: [[784, 0, 0.12, 'sine'], [784, 0.2, 0.12, 'sine']],         // tit-tit datar
+      salah: [[523, 0, 0.2, 'triangle'], [392, 0.18, 0.45, 'triangle']], // dong-dung turun
     }[jenis];
     try {
-      const t0 = audio.currentTime + 0.01;
-      for (const [frek, mulai, durasi] of pola) {
+      const t0 = audio.currentTime + 0.02;
+      for (const [frek, mulai, durasi, bentuk] of pola) {
         const o = audio.createOscillator();
         const g = audio.createGain();
-        o.type = 'square';
+        o.type = bentuk;
         o.frequency.value = frek;
         g.gain.setValueAtTime(0.0001, t0 + mulai);
-        g.gain.exponentialRampToValueAtTime(0.25, t0 + mulai + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.35, t0 + mulai + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + mulai + durasi);
         o.connect(g).connect(audio.destination);
         o.start(t0 + mulai);
