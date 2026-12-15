@@ -317,6 +317,14 @@
   }
 
   let tapTerakhir = null;
+
+  // Setelah hasil tap tampil, kembali ke "Siap" agar layar hijau selalu berarti tap barusan.
+  let timerSiap;
+  function kembaliSiapSetelah(ms) {
+    clearTimeout(timerSiap);
+    timerSiap = setTimeout(() => tampilUmpan('', 'Siap', { kecil: 'Tempelkan kartu ke reader' }), ms);
+  }
+
   async function catatTap(mentah) {
     const nomor = mentah.trim();
     if (!nomor) return;
@@ -337,6 +345,7 @@
     renderStatus();
 
     tapTerakhir = tap.client_id;
+    clearTimeout(timerSiap);
     tampilUmpan('biru', 'Mengirim…', { detail: nomor });
 
     const h = await kirim(tap, 8000);
@@ -356,6 +365,7 @@
       tampilUmpan('kuning', 'Disimpan di HP', { detail: nomor, kecil: `${jam} WIB · ${antre.length} antre, terkirim otomatis nanti` });
       bunyi('antre');
     }
+    kembaliSiapSetelah(h.status === 'kunci' || h.status === 'ditolak' ? 6000 : 3000);
   }
 
   // ---------- Input dari reader ----------
