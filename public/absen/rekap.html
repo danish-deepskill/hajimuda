@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rekap Absen RFID</title>
+<style>
+  :root { --garis: #d6dbe1; --redup: #5b6673; --biru: #1d4ed8; --kuning: #fef3c7; --kuning-garis: #f59e0b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #111827; background: #f6f7f9; }
+  .wadah { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  .kartu { background: #fff; border: 1px solid var(--garis); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  label { display: inline-flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--redup); margin-right: 10px; }
+  input, select, button { font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--garis); background: #fff; color: inherit; }
+  button { cursor: pointer; }
+  button.utama { background: var(--biru); border-color: var(--biru); color: #fff; font-weight: 600; }
+  .filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+  .ringkas { display: flex; flex-wrap: wrap; gap: 10px; }
+  .angka { flex: 1; min-width: 140px; background: #fff; border: 1px solid var(--garis); border-radius: 12px; padding: 12px 14px; }
+  .angka b { display: block; font-size: 30px; }
+  .angka span { color: var(--redup); font-size: 14px; }
+  .tabel-wadah { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; background: #fff; font-size: 15px; }
+  th, td { border-bottom: 1px solid var(--garis); padding: 8px 10px; text-align: left; white-space: nowrap; }
+  th { background: #eef1f5; position: sticky; top: 0; font-size: 13px; color: var(--redup); }
+  td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  tr.ganda td { background: var(--kuning); }
+  .tanda { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--kuning-garis); color: #92400e; background: #fffbeb; }
+  .redup { color: var(--redup); }
+  #pesan { min-height: 1.2em; color: #b91c1c; }
+  #masuk[hidden], #isi[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="wadah">
+  <h1>Rekap Absen RFID (sementara)</h1>
+
+  <form id="masuk" class="kartu" hidden>
+    <label>Kode admin <input id="kode" type="password" required autocomplete="current-password"></label>
+    <button class="utama" type="submit">Masuk</button>
+  </form>
+
+  <div id="isi" hidden>
+    <div class="kartu filter">
+      <label>Tanggal (WIB) <input id="tanggal" type="date"></label>
+      <label>Sesi <select id="sesi"><option value="">Semua sesi</option></select></label>
+      <button class="utama" id="btn-muat" type="button">Muat ulang</button>
+      <button id="btn-xlsx" type="button">Unduh Excel</button>
+      <button id="btn-csv" type="button">Unduh CSV</button>
+      <span style="flex:1"></span>
+      <button id="btn-keluar" type="button">Keluar</button>
+    </div>
+
+    <div class="ringkas" style="margin-bottom:12px">
+      <div class="angka"><b id="n-tap">0</b><span>total tap</span></div>
+      <div class="angka"><b id="n-unik">0</b><span>kartu unik (hadir)</span></div>
+      <div class="angka"><b id="n-ganda">0</b><span>kartu tap lebih dari sekali</span></div>
+    </div>
+
+    <div class="kartu tabel-wadah">
+      <table>
+        <thead>
+          <tr><th>#</th><th>Jam tap</th><th>Nomor kartu</th><th>Nama</th><th>Sesi</th><th>Perangkat</th><th>Diterima server</th><th>Ganda</th></tr>
+        </thead>
+        <tbody id="baris"></tbody>
+      </table>
+      <p class="redup" id="kosong">Belum ada data.</p>
+    </div>
+  </div>
+  <p id="pesan"></p>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const KUNCI = 'absen.admin';
+  const ss = {
+    ambil() { try { return sessionStorage.getItem(KUNCI) || ''; } catch { return ''; } },
+    simpan(v) { try { sessionStorage.setItem(KUNCI, v); } catch { /* abaikan */ } },
+    hapus() { try { sessionStorage.removeItem(KUNCI); } catch { /* abaikan */ } },
+  };
+  let kode = ss.ambil();
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const fmtTgl = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const jam = (iso) => fmt.format(new Date(iso)).replace(/\./g, ':');
+  const hariIni = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+
+  function tampilkan(masuk) {
+    $('#masuk').hidden = masuk;
+    $('#isi').hidden = !masuk;
+    if (!masuk) $('#kode').focus();
+  }
+
+  function parameter() {
+    const p = new URLSearchParams({ tanggal: $('#tanggal').value || hariIni() });
+    if ($('#sesi').value) p.set('sesi', $('#sesi').value);
+    return p;
+  }
+
+  async function muat() {
+    $('#pesan').textContent = 'Memuat…';
+    try {
+      const res = await fetch('/api/absen/rekap?' + parameter(), { headers: { 'x-admin-key': kode } });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) { ss.hapus(); kode = ''; tampilkan(false); $('#pesan').textContent = 'Kode admin salah.'; return; }
+      if (!res.ok || !data.ok) { $('#pesan').textContent = data.error || `Gagal memuat (${res.status})`; return; }
+      tampilkan(true);
+      isiSesi(data.sesi_tersedia, data.sesi);
+      render(data.data);
+      $('#pesan').textContent = '';
+    } catch {
+      $('#pesan').textContent = 'Tidak ada koneksi.';
+    }
+  }
+
+  function isiSesi(daftar, terpilih) {
+    const sel = $('#sesi');
+    const nilai = terpilih || '';
+    const semua = new Set(daftar);
+    if (nilai) semua.add(nilai);
+    sel.innerHTML = '<option value="">Semua sesi</option>' +
+      [...semua].map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    sel.value = nilai;
+  }
+
+  function render(rows) {
+    const jumlah = new Map();
+    for (const r of rows) jumlah.set(r.nomor_kartu, (jumlah.get(r.nomor_kartu) || 0) + 1);
+    const keBerapa = new Map();
+    $('#n-tap').textContent = rows.length;
+    $('#n-unik').textContent = jumlah.size;
+    $('#n-ganda').textContent = [...jumlah.values()].filter((n) => n > 1).length;
+    $('#baris').innerHTML = rows.map((r, i) => {
+      const n = jumlah.get(r.nomor_kartu);
+      const ke = (keBerapa.get(r.nomor_kartu) || 0) + 1;
+      keBerapa.set(r.nomor_kartu, ke);
+      const telat = new Date(r.waktu_diterima) - new Date(r.waktu_tap) > 60000;
+      return `<tr class="${n > 1 ? 'ganda' : ''}">
+        <td class="redup">${i + 1}</td>
+        <td>${esc(jam(r.waktu_tap))}</td>
+        <td class="mono">${esc(r.nomor_kartu)}</td>
+        <td>${esc(r.nama || '')}</td>
+        <td>${esc(r.sesi || '')}</td>
+        <td>${esc(r.perangkat || '')}</td>
+        <td class="redup">${esc(fmtTgl.format(new Date(r.waktu_diterima)).replace(/\./g, ':'))}${telat ? ' <span title="Terkirim belakangan (sempat offline)">⏳</span>' : ''}</td>
+        <td>${n > 1 ? `<span class="tanda">${ke} dari ${n}</span>` : ''}</td>
+      </tr>`;
+    }).join('');
+    $('#kosong').hidden = rows.length > 0;
+  }
+
+  async function unduh(format) {
+    $('#pesan').textContent = 'Menyiapkan file…';
+    try {
+      const res = await fetch('/api/absen/export?' + parameter() + '&format=' + format, { headers: { 'x-admin-key': kode } });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); $('#pesan').textContent = d.error || `Gagal (${res.status})`; return; }
+      const nama = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || 'absen.' + format;
+      const url = URL.createObjectURL(await res.blob());
+      const a = Object.assign(document.createElement('a'), { href: url, download: nama });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      $('#pesan').textContent = '';
+    } catch {
+      $('#pesan').textContent = 'Tidak ada koneksi.';
+    }
+  }
+
+  $('#masuk').addEventListener('submit', (e) => {
+    e.preventDefault();
+    kode = $('#kode').value.trim();
+    ss.simpan(kode);
+    muat();
+  });
+  $('#btn-muat').addEventListener('click', muat);
+  $('#tanggal').addEventListener('change', () => { $('#sesi').value = ''; muat(); });
+  $('#sesi').addEventListener('change', muat);
+  $('#btn-csv').addEventListener('click', () => unduh('csv'));
+  $('#btn-xlsx').addEventListener('click', () => unduh('xlsx'));
+  $('#btn-keluar').addEventListener('click', () => { ss.hapus(); kode = ''; $('#kode').value = ''; tampilkan(false); });
+
+  $('#tanggal').value = hariIni();
+  if (kode) muat(); else tampilkan(false);
+})();
+</script>
+</body>
+</html>

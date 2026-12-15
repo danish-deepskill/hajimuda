@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="robots" content="noindex">
+<title>Absen RFID</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #151b23; --garis: #2a3441; --teks: #f2f5f8; --redup: #9aa7b6;
+    --hijau: #16a34a; --kuning: #eab308; --merah: #dc2626; --biru: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--teks);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height: 100dvh; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  button { font: inherit; color: inherit; }
+
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--garis); }
+  #info { flex: 1; min-width: 0; }
+  #info .perangkat { font-size: 14px; color: var(--redup); }
+  #info .sesi { font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ikon { background: var(--panel); border: 1px solid var(--garis); border-radius: 12px; width: 52px; height: 52px; font-size: 24px; }
+
+  #status { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; font-size: 15px; }
+  .chip { padding: 4px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--garis); }
+  .chip.ok { border-color: var(--hijau); color: #86efac; }
+  .chip.warn { border-color: var(--kuning); color: #fde047; background: #3a2f05; font-weight: 700; }
+  .chip.bad { border-color: var(--merah); color: #fca5a5; }
+
+  main { flex: 1; padding: 6px 14px 20px; display: flex; flex-direction: column; gap: 12px; }
+  label.petunjuk { font-size: 15px; color: var(--redup); }
+  #kartu { width: 100%; font-size: 34px; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px;
+    padding: 12px 14px; border-radius: 14px; border: 3px solid var(--biru); background: #0f1620; color: var(--teks); caret-color: var(--teks); }
+  #kartu:focus { outline: none; box-shadow: 0 0 0 4px #2563eb55; }
+  #kartu.tidak-fokus { border-color: var(--merah); }
+
+  #umpan { border-radius: 18px; padding: 18px; min-height: 170px; display: flex; flex-direction: column; justify-content: center;
+    text-align: center; transition: background .15s; background: var(--panel); border: 1px solid var(--garis); }
+  #umpan .judul { font-size: 44px; font-weight: 800; line-height: 1.1; }
+  #umpan .nama { font-size: 28px; font-weight: 700; margin-top: 6px; }
+  #umpan .detail { font-size: 22px; margin-top: 8px; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+  #umpan .kecil { font-size: 17px; margin-top: 6px; opacity: .9; }
+  #umpan.hijau { background: var(--hijau); color: #fff; border-color: var(--hijau); }
+  #umpan.kuning { background: var(--kuning); color: #111; border-color: var(--kuning); }
+  #umpan.merah { background: var(--merah); color: #fff; border-color: var(--merah); }
+  #umpan.biru { background: var(--biru); color: #fff; border-color: var(--biru); }
+
+  h2 { font-size: 16px; color: var(--redup); margin: 6px 0 0; font-weight: 600; }
+  #riwayat { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  #riwayat li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+    background: var(--panel); border: 1px solid var(--garis); border-radius: 10px; padding: 8px 12px; font-size: 18px; }
+  #riwayat .jam { color: var(--redup); font-variant-numeric: tabular-nums; }
+  #riwayat .no { font-family: ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; }
+  #riwayat .no small { display: block; font-family: system-ui, sans-serif; color: var(--redup); font-size: 14px; }
+  #riwayat .st { font-size: 14px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .st.terkirim { background: #14532d; color: #bbf7d0; }
+  .st.antre { background: #422006; color: #fde68a; }
+  .st.ditolak { background: #450a0a; color: #fecaca; }
+  #kosong { color: var(--redup); font-size: 15px; }
+
+  /* Pengaturan */
+  #atur { position: fixed; inset: 0; background: #000c; display: flex; align-items: flex-start; justify-content: center;
+    padding: 20px 14px; overflow: auto; z-index: 10; }
+  #atur[hidden] { display: none; }
+  #atur form { background: var(--panel); border: 1px solid var(--garis); border-radius: 16px; padding: 18px; width: 100%; max-width: 460px;
+    display: flex; flex-direction: column; gap: 12px; }
+  #atur h3 { margin: 0; font-size: 22px; }
+  #atur label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: var(--redup); }
+  #atur input { font-size: 20px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--garis); background: #0f1620; color: var(--teks); }
+  #atur .baris { display: flex; gap: 8px; flex-wrap: wrap; }
+  #atur .baris button { flex: 1; padding: 12px; font-size: 18px; border-radius: 10px; border: 1px solid var(--garis); background: #0f1620; }
+  #atur .baris button.utama { background: var(--biru); border-color: var(--biru); font-weight: 700; }
+  #hasil-cek { font-size: 16px; min-height: 1.2em; }
+  #atur .catatan { font-size: 13px; color: var(--redup); margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <div id="info"><div class="perangkat">–</div><div class="sesi">–</div></div>
+  <button class="ikon" id="btn-suara" type="button" title="Bunyi">🔊</button>
+  <button class="ikon" id="btn-atur" type="button" title="Pengaturan">⚙</button>
+</header>
+
+<div id="status">
+  <span class="chip" id="st-jaringan">…</span>
+  <span class="chip" id="st-antre">Antre: 0</span>
+  <span class="chip" id="st-layar">Layar: …</span>
+  <span class="chip bad" id="st-simpan" hidden>Penyimpanan HP gagal — jangan tutup halaman</span>
+</div>
+
+<main>
+  <label class="petunjuk" for="kartu">Nomor kartu (otomatis dari reader)</label>
+  <input id="kartu" autofocus autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+         inputmode="none" enterkeyhint="done" aria-label="Nomor kartu">
+
+  <div id="umpan" role="status" aria-live="assertive">
+    <div class="judul">Siap</div>
+    <div class="kecil">Tempelkan kartu ke reader</div>
+  </div>
+
+  <h2>10 tap terakhir</h2>
+  <ol id="riwayat"></ol>
+  <div id="kosong">Belum ada tap.</div>
+</main>
+
+<div id="atur" hidden>
+  <form id="form-atur" autocomplete="off">
+    <h3>Pengaturan HP</h3>
+    <label>Kode akses (ABSEN_KEY)
+      <input id="f-key" type="password" required>
+    </label>
+    <label>Nama perangkat
+      <input id="f-perangkat" placeholder="HP-masjid" required>
+    </label>
+    <label>Sesi
+      <input id="f-sesi" placeholder="Kajian Selasa" required>
+    </label>
+    <div id="hasil-cek"></div>
+    <div class="baris">
+      <button type="button" id="btn-cek">Cek koneksi</button>
+      <button type="submit" class="utama">Simpan</button>
+    </div>
+    <div class="baris"><button type="button" id="btn-batal">Tutup</button></div>
+    <p class="catatan">Bisa juga lewat link: <code>?key=…&amp;perangkat=…&amp;sesi=…</code> (kode langsung dihapus dari alamat).</p>
+  </form>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Penyimpanan lokal (selalu dibungkus try/catch) ----------
+  const K = { cfg: 'absen.cfg', antre: 'absen.antre', riwayat: 'absen.riwayat', ditolak: 'absen.ditolak', suara: 'absen.suara' };
+  const ls = {
+    ambil(kunci, bawaan) {
+      try { const v = localStorage.getItem(kunci); return v == null ? bawaan : JSON.parse(v); } catch { return bawaan; }
+    },
+    simpan(kunci, nilai) {
+      try { localStorage.setItem(kunci, JSON.stringify(nilai)); return true; } catch { return false; }
+    },
+  };
+
+  const $ = (s) => document.querySelector(s);
+  const input = $('#kartu');
+
+  let cfg = Object.assign({ key: '', perangkat: '', sesi: '' }, ls.ambil(K.cfg, {}));
+  let antre = ls.ambil(K.antre, []);        // tap yang belum dikonfirmasi server
+  let riwayat = ls.ambil(K.riwayat, []);    // 10 tap terakhir untuk tampilan
+  let suaraAktif = ls.ambil(K.suara, true);
+
+  // Pengaturan lewat query param, lalu hapus dari URL.
+  const q = new URLSearchParams(location.search);
+  let dariUrl = false;
+  for (const f of ['key', 'perangkat', 'sesi']) {
+    const v = q.get(f);
+    if (v != null && v.trim()) { cfg[f] = v.trim(); dariUrl = true; }
+  }
+  if (dariUrl) {
+    ls.simpan(K.cfg, cfg);
+    history.replaceState(null, '', location.pathname);
+  }
+
+  function simpanAntre() {
+    const ok = ls.simpan(K.antre, antre);
+    $('#st-simpan').hidden = ok;
+    return ok;
+  }
+  function simpanRiwayat() { ls.simpan(K.riwayat, riwayat); }
+
+  // ---------- Utilitas ----------
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  const fmtJam = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  const jamWib = (iso) => fmtJam.format(new Date(iso)).replace(/\./g, ':');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- Bunyi ----------
+  let audio;
+  function siapkanAudio() {
+    try {
+      audio ??= new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+    } catch { /* tidak didukung */ }
+  }
+  function bunyi(jenis) {
+    if (!suaraAktif || !audio) return;
+    const pola = {
+      ok: [[1320, 0, 0.12]],
+      antre: [[660, 0, 0.12], [660, 0.18, 0.12]],
+      salah: [[220, 0, 0.45]],
+    }[jenis];
+    try {
+      const t0 = audio.currentTime + 0.01;
+      for (const [frek, mulai, durasi] of pola) {
+        const o = audio.createOscillator();
+        const g = audio.createGain();
+        o.type = 'square';
+        o.frequency.value = frek;
+        g.gain.setValueAtTime(0.0001, t0 + mulai);
+        g.gain.exponentialRampToValueAtTime(0.25, t0 + mulai + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + mulai + durasi);
+        o.connect(g).connect(audio.destination);
+        o.start(t0 + mulai);
+        o.stop(t0 + mulai + durasi + 0.03);
+      }
+    } catch { /* abaikan */ }
+  }
+
+  // ---------- Tampilan ----------
+  function tampilUmpan(warna, judul, { nama = '', detail = '', kecil = '' } = {}) {
+    const el = $('#umpan');
+    el.className = warna;
+    el.innerHTML = `<div class="judul">${esc(judul)}</div>` +
+      (nama ? `<div class="nama">${esc(nama)}</div>` : '') +
+      (detail ? `<div class="detail">${esc(detail)}</div>` : '') +
+      (kecil ? `<div class="kecil">${esc(kecil)}</div>` : '');
+  }
+
+  function renderInfo() {
+    $('#info .perangkat').textContent = cfg.perangkat || 'Perangkat belum diatur';
+    $('#info .sesi').textContent = cfg.sesi || 'Sesi belum diatur';
+    $('#btn-suara').textContent = suaraAktif ? '🔊' : '🔇';
+  }
+
+  function renderStatus() {
+    const online = navigator.onLine;
+    const j = $('#st-jaringan');
+    j.textContent = online ? '● Online' : '● Offline';
+    j.className = 'chip ' + (online ? 'ok' : 'bad');
+    const a = $('#st-antre');
+    a.textContent = antre.length ? `Belum terkirim: ${antre.length}` : 'Antre: 0';
+    a.className = 'chip ' + (antre.length ? 'warn' : 'ok');
+  }
+
+  function renderRiwayat() {
+    const label = { terkirim: 'Tercatat', antre: 'Antre', ditolak: 'Ditolak' };
+    $('#riwayat').innerHTML = riwayat.map((r) => `
+      <li>
+        <span class="jam">${esc(jamWib(r.waktu_tap))}</span>
+        <span class="no">${esc(r.nomor_kartu)}${r.nama ? `<small>${esc(r.nama)}</small>` : ''}</span>
+        <span class="st ${esc(r.status)}">${esc(label[r.status] || r.status)}</span>
+      </li>`).join('');
+    $('#kosong').hidden = riwayat.length > 0;
+  }
+
+  function ubahRiwayat(clientId, perubahan) {
+    const r = riwayat.find((x) => x.client_id === clientId);
+    if (r) { Object.assign(r, perubahan); simpanRiwayat(); renderRiwayat(); }
+  }
+
+  // ---------- Pengiriman ----------
+  const sedangDikirim = new Set();
+
+  /** Kirim satu tap. Hasil: ok | kunci | ditolak | jaringan | server | sibuk */
+  async function kirim(tap, batasMs) {
+    if (sedangDikirim.has(tap.client_id)) return { status: 'sibuk' };
+    if (!navigator.onLine) return { status: 'jaringan' };
+    sedangDikirim.add(tap.client_id);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), batasMs);
+    try {
+      const res = await fetch('/api/absen', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-absen-key': cfg.key },
+        body: JSON.stringify(tap),
+        signal: ctrl.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        antre = antre.filter((t) => t.client_id !== tap.client_id);
+        simpanAntre();
+        ubahRiwayat(tap.client_id, { status: 'terkirim', nama: data.nama || '' });
+        return { status: 'ok', nama: data.nama };
+      }
+      if (res.status === 401) return { status: 'kunci' };
+      if (res.status === 400) {
+        // Data tidak valid: pindahkan ke daftar terpisah (tidak dibuang) agar antrean tidak macet.
+        antre = antre.filter((t) => t.client_id !== tap.client_id);
+        simpanAntre();
+        const ditolak = ls.ambil(K.ditolak, []);
+        ditolak.push({ ...tap, alasan: data.error || 'ditolak' });
+        ls.simpan(K.ditolak, ditolak);
+        ubahRiwayat(tap.client_id, { status: 'ditolak' });
+        return { status: 'ditolak', pesan: data.error };
+      }
+      return { status: 'server', pesan: data.error };
+    } catch {
+      return { status: 'jaringan' };
+    } finally {
+      clearTimeout(timer);
+      sedangDikirim.delete(tap.client_id);
+      renderStatus();
+    }
+  }
+
+  let sedangKuras = false;
+  async function kurasAntre() {
+    if (sedangKuras || !antre.length || !navigator.onLine) return;
+    sedangKuras = true;
+    try {
+      for (const tap of [...antre]) {
+        const h = await kirim(tap, 15000);
+        if (h.status === 'jaringan' || h.status === 'kunci' || h.status === 'server') break;
+      }
+    } finally {
+      sedangKuras = false;
+      renderStatus();
+    }
+  }
+
+  let tapTerakhir = null;
+  async function catatTap(mentah) {
+    const nomor = mentah.trim();
+    if (!nomor) return;
+    const tap = {
+      client_id: uuid(),
+      nomor_kartu: nomor,
+      waktu_tap: new Date().toISOString(),
+      perangkat: cfg.perangkat,
+      sesi: cfg.sesi,
+    };
+    // Simpan dulu di HP, baru kirim: tap tidak hilang walau halaman tertutup saat mengirim.
+    antre.push(tap);
+    simpanAntre();
+    riwayat.unshift({ client_id: tap.client_id, nomor_kartu: nomor, waktu_tap: tap.waktu_tap, status: 'antre' });
+    riwayat = riwayat.slice(0, 10);
+    simpanRiwayat();
+    renderRiwayat();
+    renderStatus();
+
+    tapTerakhir = tap.client_id;
+    tampilUmpan('biru', 'Mengirim…', { detail: nomor });
+
+    const h = await kirim(tap, 8000);
+    if (tapTerakhir !== tap.client_id) return; // sudah ada tap lebih baru di layar
+    const jam = jamWib(tap.waktu_tap);
+    if (h.status === 'ok') {
+      tampilUmpan('hijau', 'Tercatat', { nama: h.nama || '', detail: nomor, kecil: `${jam} WIB` });
+      bunyi('ok');
+      kurasAntre();
+    } else if (h.status === 'kunci') {
+      tampilUmpan('merah', 'Kode akses salah', { detail: nomor, kecil: `Tap disimpan di HP (${antre.length} antre). Perbaiki di ⚙` });
+      bunyi('salah');
+    } else if (h.status === 'ditolak') {
+      tampilUmpan('merah', 'Ditolak server', { detail: nomor, kecil: h.pesan || '' });
+      bunyi('salah');
+    } else {
+      tampilUmpan('kuning', 'Disimpan di HP', { detail: nomor, kecil: `${jam} WIB · ${antre.length} antre, terkirim otomatis nanti` });
+      bunyi('antre');
+    }
+  }
+
+  // ---------- Input dari reader ----------
+  let timerJeda;
+  function kirimIsiInput() {
+    clearTimeout(timerJeda);
+    const v = input.value;
+    input.value = '';
+    if (v.trim()) catatTap(v);
+  }
+  input.addEventListener('keydown', (e) => {
+    siapkanAudio();
+    mintaLayarMenyala();
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      kirimIsiInput();
+    }
+  });
+  // Cadangan untuk reader tanpa Enter: kirim jika ≥ 4 karakter dan tidak ada ketikan baru selama 300 ms.
+  input.addEventListener('input', () => {
+    clearTimeout(timerJeda);
+    timerJeda = setTimeout(() => { if (input.value.trim().length >= 4) kirimIsiInput(); }, 300);
+  });
+
+  // Jika fokus sempat lepas, tangkap ketikan reader dan arahkan ke input.
+  document.addEventListener('keydown', (e) => {
+    if (!$('#atur').hidden || e.target === input) return;
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      input.focus({ preventScroll: true });
+      input.value += e.key;
+      input.dispatchEvent(new Event('input'));
+    } else if (e.key === 'Enter' && input.value) {
+      e.preventDefault();
+      input.focus({ preventScroll: true });
+      kirimIsiInput();
+    }
+  });
+
+  // ---------- Jaga fokus ----------
+  function jagaFokus() {
+    if (!$('#atur').hidden) return;
+    if (document.activeElement !== input) input.focus({ preventScroll: true });
+    input.classList.toggle('tidak-fokus', document.activeElement !== input);
+  }
+  input.addEventListener('blur', () => setTimeout(jagaFokus, 0));
+  document.addEventListener('pointerup', () => setTimeout(jagaFokus, 0));
+  setInterval(jagaFokus, 1000);
+
+  // ---------- Layar tetap menyala ----------
+  let kunciLayar = null;
+  function setLayar(teks, kelas) { const el = $('#st-layar'); el.textContent = 'Layar: ' + teks; el.className = 'chip ' + kelas; }
+  async function mintaLayarMenyala() {
+    if (!('wakeLock' in navigator)) { setLayar('tidak didukung', 'bad'); return; }
+    if (kunciLayar && !kunciLayar.released) return;
+    if (document.visibilityState !== 'visible') return;
+    try {
+      kunciLayar = await navigator.wakeLock.request('screen');
+      setLayar('tetap menyala', 'ok');
+      kunciLayar.addEventListener('release', () => setLayar('bisa mati', 'bad'));
+    } catch {
+      setLayar('belum terkunci', 'bad');
+    }
+  }
+
+  // ---------- Pengaturan ----------
+  function bukaAtur() {
+    $('#f-key').value = cfg.key;
+    $('#f-perangkat').value = cfg.perangkat;
+    $('#f-sesi').value = cfg.sesi;
+    $('#hasil-cek').textContent = '';
+    $('#atur').hidden = false;
+    (cfg.key ? $('#f-sesi') : $('#f-key')).focus();
+  }
+  function tutupAtur() {
+    $('#atur').hidden = true;
+    jagaFokus();
+  }
+  $('#btn-atur').addEventListener('click', bukaAtur);
+  $('#btn-batal').addEventListener('click', tutupAtur);
+  $('#btn-suara').addEventListener('click', () => {
+    suaraAktif = !suaraAktif;
+    ls.simpan(K.suara, suaraAktif);
+    siapkanAudio();
+    renderInfo();
+    bunyi('ok');
+  });
+
+  $('#form-atur').addEventListener('submit', (e) => {
+    e.preventDefault();
+    cfg = { key: $('#f-key').value.trim(), perangkat: $('#f-perangkat').value.trim(), sesi: $('#f-sesi').value.trim() };
+    if (!ls.simpan(K.cfg, cfg)) $('#st-simpan').hidden = false;
+    renderInfo();
+    tutupAtur();
+    tampilUmpan('', 'Siap', { kecil: 'Tempelkan kartu ke reader' });
+    kurasAntre();
+  });
+
+  $('#btn-cek').addEventListener('click', async () => {
+    const hasil = $('#hasil-cek');
+    hasil.textContent = 'Mengecek…';
+    try {
+      const res = await fetch('/api/absen', { headers: { 'x-absen-key': $('#f-key').value.trim() } });
+      const data = await res.json().catch(() => ({}));
+      hasil.textContent = res.ok && data.ok ? '✅ Terhubung, database siap'
+        : res.status === 401 ? '❌ Kode akses salah'
+        : '⚠️ ' + (data.error || `Server error ${res.status}`);
+    } catch {
+      hasil.textContent = '⚠️ Tidak ada koneksi internet';
+    }
+  });
+
+  // ---------- Mulai ----------
+  window.addEventListener('online', () => { renderStatus(); kurasAntre(); });
+  window.addEventListener('offline', renderStatus);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { mintaLayarMenyala(); jagaFokus(); kurasAntre(); }
+  });
+  setInterval(kurasAntre, 15000);
+
+  renderInfo();
+  renderStatus();
+  renderRiwayat();
+  mintaLayarMenyala();
+  if (!cfg.key || !cfg.perangkat || !cfg.sesi) bukaAtur(); else jagaFokus();
+  kurasAntre();
+})();
+</script>
+</body>
+</html>
